@@ -2,6 +2,16 @@
 
 An offline command-line tool for auditors reviewing Constellation Flight Recorder logs and signed evidence exports. Run it on a copy of the evidence, using checkpoints and a public key you obtained separately. No Constellation installation, account, or network connection is required.
 
+Use it when you receive evidence from an operations team, investigate a disputed decision, or prepare audit workpapers. It helps you answer three questions.
+
+- **Does the history hold together?** The verifier recalculates each record's digest and checks its link to the preceding record.
+- **Does it match an independent record?** A checkpoint (also called an anchor) is a saved digest at a particular sequence number. Comparing it with the log lets you check how far the independently retained evidence reaches.
+- **Does the signature match the expected key?** For a signed package, the verifier checks the signature against the public key you trust for the expected signer.
+
+A verified log can contain a denied action. The verdict describes the integrity of the evidence. The individual events describe what the system recorded.
+
+[Follow a bank auditor through a disputed invoice](#banking-and-supplier-payments-walkthrough) or [prepare your own evidence](#conduct-an-independent-review).
+
 ## Start here
 
 Download the archive for your platform from [Releases](https://github.com/paralux-ai/constellation-verifier/releases), check its SHA-256 against the published checksums, and extract it. Alternatively, build from this directory with Go 1.23 or later. The verifier uses the Go standard library only.
@@ -10,34 +20,89 @@ Download the archive for your platform from [Releases](https://github.com/paralu
 GOPROXY=off GOWORK=off go build -trimpath -o constellation-verifier .
 ```
 
-From the extracted directory or repository root, try the included synthetic records. On Windows, use `constellation-verifier.exe`.
+## Banking and supplier payments walkthrough
 
-```sh
-./constellation-verifier log -file examples/export/records.ndjson -anchors examples/trust/anchors.txt
-```
+A bank's internal audit team is checking whether its accounts payable workflow recorded a payment attempt while an invoice was still awaiting review. Two copies of the log give different reasons for the decision. **Which copy can the auditor rely on, and what does it actually show?**
 
-Expect **verified**, four checked records, and an independent checkpoint matching sequence four. Now compare two counterexamples.
+Use the synthetic files bundled with the tool. Run the commands individually from the extracted directory or repository root in a macOS or Linux shell. On Windows, use `.\constellation-verifier.exe` in PowerShell and put each command on one line without the trailing backslashes. Use `$LASTEXITCODE` in place of `echo $?` in PowerShell. The two negative examples intentionally return nonzero exit codes.
 
-```sh
-./constellation-verifier log -file examples/altered.jsonl -anchors examples/trust/anchors.txt
-./constellation-verifier log -file examples/export/records.ndjson -anchors examples/trust/prefix.txt
-```
+### 1. Identify the evidence and the trust inputs
 
-The first reports **broken** at sequence three. The second reports **unverifiable** beginning at sequence three because the supplied checkpoint covers only the first two records. Both return nonzero exit codes.
+The exercise covers four records from January 15, 2026. Keep the complete chain together, even if you only care about one invoice. Filtering the log before verification would remove links needed for the check.
 
-On macOS or Linux, run `./scripts/verify-examples.sh` to check the example verdicts automatically.
+| Input | Role in this exercise | Source in a real audit |
+|---|---|---|
+| `examples/export/` | Signed package containing the recorded events | Evidence export from the system under review |
+| `examples/trust/signer.pem` and key ID `example` | Identify the expected export signer and check the signature | Approved signer roster maintained separately from the export |
+| `examples/trust/anchors.txt` | Checkpoint covering the fourth and final record | Independent custodian who retained the expected chain digest at the audit cutoff |
 
-## Verify a signed package
+The example files travel together for practice. They cannot establish independent custody. Never use the example key or checkpoints to assess real evidence.
+
+### 2. Verify the signed export and save a report
+
+Run this in a writable directory containing the examples. Choose a fresh report filename so you preserve any earlier report.
 
 ```sh
 ./constellation-verifier package -dir examples/export \
   -key examples/trust/signer.pem -key-id example \
   -anchors examples/trust/anchors.txt -format html > review.html
+echo $?
 ```
 
-Open the report in a browser to print or save it as a PDF. Use `-format json` for automated checks or omit the format for a terminal report. Write reports outside the input directory. Never redirect output over an input file. Reports include a UTC check time, verifier version, scope, verdict, counts, and the last checked digest when available. They omit record payloads. Reports are unsigned. Preserve the input files and their provenance.
+Expect exit code **0**. Open `review.html` locally. Look for **Verified**, four records checked, and **Last matching independent anchor** at sequence 4. The signature checks the signed package against the expected key. The checkpoint confirms that the chain reaches the digest the custodian retained. If either check falls short, investigate before relying on the records.
 
-The example key and anchors ship together for demonstration only. They cannot establish independent custody. Never use them to evaluate another export.
+### 3. Read the payment decision in the verified records
+
+The report omits event payloads. Open `examples/export/records.ndjson` read-only in a text editor. Each line is one record. Follow the `subject` field for `invoice-101` after the chain begins at sequence 1.
+
+| Sequence | Action | What the record says |
+|---|---|---|
+| 2 | `request.review` | A EUR 25 invoice was sent for review. |
+| 3 | `invoice.pay` | The recorded outcome was `deny`, the reason was `Review pending`, and the decision was `hold`. |
+| 4 | `request.close` | The review request closed. This entry records no payment approval or settlement. |
+
+### 4. Check the conflicting copy against the same checkpoint
+
+Use `log` for a raw event stream. This mode checks the chain and checkpoints without checking a package signature. First check the original stream, then the disputed copy.
+
+```sh
+./constellation-verifier log -file examples/export/records.ndjson -anchors examples/trust/anchors.txt
+./constellation-verifier log -file examples/altered.jsonl -anchors examples/trust/anchors.txt
+echo $?
+```
+
+The original returns **VERIFIED**. The second returns **BROKEN** at sequence 3 with exit code **1**. Compare line 3 in both files. In the altered copy, the reason reads `Review bypassed`. The verifier identifies the first inconsistent record. The comparison reveals the changed text. Preserve both copies and ask the evidence custodian to reconcile their origins. The mismatch alone cannot identify who made the change.
+
+### 5. Check whether the checkpoint covers the payment attempt
+
+```sh
+./constellation-verifier log -file examples/export/records.ndjson -anchors examples/trust/prefix.txt
+echo $?
+```
+
+Expect **UNVERIFIABLE** with exit code **7**. This checkpoint covers only records 1 and 2. The payment attempt falls just outside that range. In a real review, request an independently retained checkpoint covering the end of the snapshot and repeat step 2. A matching earlier checkpoint leaves the payment decision unconfirmed.
+
+### 6. Document the finding and its limits
+
+Using the full checkpoint from step 2, a sample audit workpaper could read as follows.
+
+> The verified export for invoice-101 records a denied payment attempt while review was pending. The conflicting copy failed its integrity check at record 3. To determine whether any funds moved, reconcile the invoice against the payment ledger and bank settlement records.
+
+Keep the original evidence, checkpoint and signer references, reports, and reconciliation notes together under your evidence retention policy. Print the HTML report or save it as a PDF from your browser. The report itself is unsigned.
+
+## Choose a report format
+
+Omit `-format` for terminal output. Use `-format html` for a human-readable workpaper or `-format json` for automated checks. Both commands support all three formats. Capture the exit code immediately, even if a report was written.
+
+```sh
+./constellation-verifier log -file examples/export/records.ndjson \
+  -anchors examples/trust/anchors.txt -format json > chain-review.json
+echo $?
+```
+
+Reports include the UTC check time, verifier version, scope, verdict, counts, and last matching digest when available. Write reports outside the input directory. Never redirect output over an input file.
+
+On macOS or Linux, run `./scripts/verify-examples.sh` to check the bundled verdicts automatically.
 
 ## Conduct an independent review
 
