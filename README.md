@@ -10,9 +10,9 @@ Use it when you receive evidence from an operations team, investigate a disputed
 
 A verified log can contain a denied action. The verdict describes the integrity of the evidence. The individual events describe what the system recorded.
 
-[Follow a bank auditor through a disputed invoice](#banking-and-supplier-payments-walkthrough) or [prepare your own evidence](#conduct-an-independent-review).
+[Install](#installation) · [Verify your own evidence](#verify-your-own-evidence) · [Interpret results](#interpret-the-result) · [Optional example with fictional bank records](#optional-example-of-a-fictional-bank-audit)
 
-## Start here
+## Installation
 
 Download the archive for your platform from [Releases](https://github.com/paralux-ai/constellation-verifier/releases), check its SHA-256 against the published checksums, and extract it. Alternatively, build from this directory with Go 1.23 or later. The verifier uses the Go standard library only.
 
@@ -20,9 +20,65 @@ Download the archive for your platform from [Releases](https://github.com/paralu
 GOPROXY=off GOWORK=off go build -trimpath -o constellation-verifier .
 ```
 
-## Banking and supplier payments walkthrough
+**Installation is complete** once you have extracted the download or built the executable. You can skip the entire banking example.
 
-A bank's internal audit team is checking whether its accounts payable workflow recorded a payment attempt while an invoice was still awaiting review. Two copies of the log give different reasons for the decision. **Which copy can the auditor rely on, and what does it actually show?**
+## Verify your own evidence
+
+1. Obtain a consistent, read-only snapshot of a single chain, starting at genesis. A Flight Recorder snapshot uses `log.jsonl`. Do not inspect files being actively written.
+2. Ask an independent custodian for the latest applicable checkpoint and confirm the expected chain, coverage period, and record count. Use one or more v1 anchor lines for that same chain. A checkpoint supplied by the party producing the log alone cannot establish independent custody. An old but matching checkpoint cannot prove that newer records never existed.
+3. For a signed package, obtain the expected export key ID and the corresponding Ed25519 public key in PKIX PEM format from your trusted signer roster. Never supply a private key. The key ID selects an expected signer. Cryptographic verification uses the pinned public key.
+4. Choose one of the commands below. Replace the paths and signer ID with your own values. Retain the report, original inputs, trust source references, and tool version. If checks fail, preserve the evidence and ask the custodian to reconcile it. This program never repairs or rewrites a log.
+
+Run these commands from the directory containing the executable. On Windows, use `.\constellation-verifier.exe` and put each command on one line without the trailing backslashes.
+
+### Raw Flight Recorder log
+
+```sh
+./constellation-verifier log -file /path/to/log.jsonl \
+  -anchors /path/to/independent/anchors.txt
+```
+
+### Signed evidence package
+
+```sh
+./constellation-verifier package -dir /path/to/export \
+  -key /path/to/trusted/signer.pem -key-id YOUR_SIGNER_ID \
+  -anchors /path/to/independent/anchors.txt
+```
+
+### Choose a report format
+
+Omit `-format` for terminal output. Use `-format html` for a human-readable workpaper or `-format json` for automated checks. Both commands support all three formats. Capture the exit code immediately, even if a report was written.
+
+Reports include the UTC check time, verifier version, scope, verdict, counts, and last matching digest when available. Write reports outside the input directory. Never redirect output over an input file.
+
+## Interpret the result
+
+| Exit | Result | Meaning |
+|---|---|---|
+| 0 | verified | A contiguous chain recomputes from genesis and matches all supplied checkpoints, including the last record. Package mode also verifies the signature and signed streams. |
+| 1 | broken | The supplied evidence contradicts a required check. Examples include a modified record, a missing tail relative to an anchor, or a signature that fails with the supplied key. Check the trust inputs before drawing conclusions about cause. |
+| 7 | unverifiable | A required trust input is missing, coverage is incomplete, a format is unsupported, or evidence cannot be read unambiguously. A valid signature alone cannot produce a verified verdict. |
+| 2 | command error | Check the arguments and output destination. |
+
+An independent anchor is a checkpoint retained outside the log producer's control. The verifier compares the supplied bytes. It cannot establish who controlled the inputs, whether an event should have been recorded, whether the actor was authorized, or whether the organization complies with a standard.
+
+## Supported inputs
+
+- One UTF-8 `constellation.audit.v1` JSON object per line, including the final newline. Maximum 1 MiB per line. Records start at sequence one. The verifier checks genesis, sequence, previous digest, SHA-256 record digest, derived event ID, and chain identity. Raw logs are checked by field value. Signed record streams additionally require canonical wire encoding. Timestamp spelling is significant. Sequence and digest linkage establish record order. The clock readings themselves are not independently validated.
+- A separate file of `constellation-audit-anchor/1` lines for a single chain, up to 8 MiB. Blank lines and lines starting with `#` are ignored. Witness sets and v2 anchors are unsupported.
+- Complete, unredacted `constellation.activity-export.v1` directories with canonical `manifest.json`, `signature.json`, `verification.json`, `records.ndjson`, and optional `witness.txt`. The native exporter may also include a local `status.json` sidecar. This file is excluded from verification. No receiver or delivery claims are verified. Other extra files are refused. Maximum combined size 100 MiB. The public key file is limited to 16 KiB and the witness to 4 KiB. An embedded witness can corroborate the signed summary but cannot substitute for the external checkpoint.
+- Results describe the independent check performed now. A separately held final checkpoint may establish coverage that the original exporter lacked. The exporter's historical assessment remains in the signed summary.
+
+The simulator’s rehearsal history, screenshots, redacted excerpts, database dumps and arbitrary JSON files are outside this format.
+
+---
+
+## Optional example of a fictional bank audit
+
+> **Practice only.** This six-step exercise uses synthetic invoices and demonstration keys from `examples/`. You can run it offline without customer data. Two checks deliberately fail so you can see how the verifier reports disputed evidence. Skip this section when installing the tool or reviewing your own records.
+
+In this fictional scenario, a bank's internal audit team is checking whether its accounts payable workflow recorded a payment attempt while an invoice was still awaiting review. Two copies of the log give different reasons for the decision. **Which copy can the auditor rely on, and what does it actually show?**
 
 Use the synthetic files bundled with the tool. Run the commands individually from the extracted directory or repository root in a macOS or Linux shell. On Windows, use `.\constellation-verifier.exe` in PowerShell and put each command on one line without the trailing backslashes. Use `$LASTEXITCODE` in place of `echo $?` in PowerShell. The two negative examples intentionally return nonzero exit codes.
 
@@ -90,9 +146,7 @@ Using the full checkpoint from step 2, a sample audit workpaper could read as fo
 
 Keep the original evidence, checkpoint and signer references, reports, and reconciliation notes together under your evidence retention policy. Print the HTML report or save it as a PDF from your browser. The report itself is unsigned.
 
-## Choose a report format
-
-Omit `-format` for terminal output. Use `-format html` for a human-readable workpaper or `-format json` for automated checks. Both commands support all three formats. Capture the exit code immediately, even if a report was written.
+### Optional practice with JSON output
 
 ```sh
 ./constellation-verifier log -file examples/export/records.ndjson \
@@ -100,36 +154,9 @@ Omit `-format` for terminal output. Use `-format html` for a human-readable work
 echo $?
 ```
 
-Reports include the UTC check time, verifier version, scope, verdict, counts, and last matching digest when available. Write reports outside the input directory. Never redirect output over an input file.
-
 On macOS or Linux, run `./scripts/verify-examples.sh` to check the bundled verdicts automatically.
 
-## Conduct an independent review
-
-1. Obtain a consistent, read-only snapshot of a single chain, starting at genesis. A Flight Recorder snapshot uses `log.jsonl`. Do not inspect files being actively written.
-2. Ask an independent custodian for the latest applicable checkpoint and confirm the expected chain, coverage period, and record count. Use one or more v1 anchor lines for that same chain. A checkpoint supplied by the party producing the log alone cannot establish independent custody. An old but matching checkpoint cannot prove that newer records never existed.
-3. For a signed package, obtain the expected export key ID and the corresponding Ed25519 public key in PKIX PEM format from your trusted signer roster. Never supply a private key. The key ID selects an expected signer. Cryptographic verification uses the pinned public key.
-4. Run the applicable command above, substituting your files. Retain the report, original inputs, trust source references, and tool version. If checks fail, preserve the evidence and ask the custodian to reconcile it. This program never repairs or rewrites a log.
-
-## Interpret the result
-
-| Exit | Result | Meaning |
-|---|---|---|
-| 0 | verified | A contiguous chain recomputes from genesis and matches all supplied checkpoints, including the last record. Package mode also verifies the signature and signed streams. |
-| 1 | broken | The supplied evidence contradicts a required check. Examples include a modified record, a missing tail relative to an anchor, or a signature that fails with the supplied key. Check the trust inputs before drawing conclusions about cause. |
-| 7 | unverifiable | A required trust input is missing, coverage is incomplete, a format is unsupported, or evidence cannot be read unambiguously. A valid signature alone cannot produce a verified verdict. |
-| 2 | command error | Check the arguments and output destination. |
-
-An independent anchor is a checkpoint retained outside the log producer's control. The verifier compares the supplied bytes. It cannot establish who controlled the inputs, whether an event should have been recorded, whether the actor was authorized, or whether the organization complies with a standard.
-
-## Supported inputs
-
-- One UTF-8 `constellation.audit.v1` JSON object per line, including the final newline. Maximum 1 MiB per line. Records start at sequence one. The verifier checks genesis, sequence, previous digest, SHA-256 record digest, derived event ID, and chain identity. Raw logs are checked by field value. Signed record streams additionally require canonical wire encoding. Timestamp spelling is significant. Sequence and digest linkage establish record order. The clock readings themselves are not independently validated.
-- A separate file of `constellation-audit-anchor/1` lines for a single chain, up to 8 MiB. Blank lines and lines starting with `#` are ignored. Witness sets and v2 anchors are unsupported.
-- Complete, unredacted `constellation.activity-export.v1` directories with canonical `manifest.json`, `signature.json`, `verification.json`, `records.ndjson`, and optional `witness.txt`. The native exporter may also include a local `status.json` sidecar. This file is excluded from verification. No receiver or delivery claims are verified. Other extra files are refused. Maximum combined size 100 MiB. The public key file is limited to 16 KiB and the witness to 4 KiB. An embedded witness can corroborate the signed summary but cannot substitute for the external checkpoint.
-- Results describe the independent check performed now. A separately held final checkpoint may establish coverage that the original exporter lacked. The exporter's historical assessment remains in the signed summary.
-
-The simulator’s rehearsal history, screenshots, redacted excerpts, database dumps and arbitrary JSON files are outside this format.
+---
 
 ## License
 
