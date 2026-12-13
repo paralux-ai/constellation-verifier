@@ -1,0 +1,1 @@
+constellation-audit-anchor/1 orbit=demo chain=ch-0000000000000001 seq=4 head=sha-256:7b9ac3d7d556349a0bc5448c2b33b43d97657fd8e876e8ad883da744bd1afd57 at=2026-01-15T14:00:04Z source=example
