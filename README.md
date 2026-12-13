@@ -10,6 +10,8 @@ Use it when you receive evidence from an operations team, investigate a disputed
 
 A verified log can contain a denied action. The verdict describes the integrity of the evidence. The individual events describe what the system recorded.
 
+**Companion paper.** Thomas Underhill, [*A reproducible decision chain and the limits of verification*](https://doi.org/10.5281/zenodo.25167447), Zenodo, December 13, 2026. Section 4.5 shows how to reproduce the verifier’s three verdicts using the paper’s four-record example. Section 6.4 explains what a matching digest can establish. The optional banking walkthrough below uses a different set of synthetic records.
+
 [Install](#installation) · [Verify your own evidence](#verify-your-own-evidence) · [Interpret results](#interpret-the-result) · [Optional example with fictional bank records](#optional-example-of-a-fictional-bank-audit)
 
 ## Installation
