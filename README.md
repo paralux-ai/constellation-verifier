@@ -20,7 +20,9 @@ Download the archive for your platform from [Releases](https://github.com/paralu
 GOPROXY=off GOWORK=off go build -trimpath -o constellation-verifier .
 ```
 
-**Installation is complete** once you have extracted the download or built the executable. You can skip the entire banking example.
+**Installation is complete** once you have extracted the download or built the executable. You can now [verify your own evidence](#verify-your-own-evidence).
+
+**Want to try it first?** Every release archive includes an [optional fictional bank audit](#optional-example-of-a-fictional-bank-audit) with synthetic evidence. After extracting the archive, you can complete the exercise offline without a Constellation installation, an account, customer data, or additional downloads.
 
 ## Verify your own evidence
 
@@ -70,13 +72,15 @@ An independent anchor is a checkpoint retained outside the log producer's contro
 - Complete, unredacted `constellation.activity-export.v1` directories with canonical `manifest.json`, `signature.json`, `verification.json`, `records.ndjson`, and optional `witness.txt`. The native exporter may also include a local `status.json` sidecar. This file is excluded from verification. No receiver or delivery claims are verified. Other extra files are refused. Maximum combined size 100 MiB. The public key file is limited to 16 KiB and the witness to 4 KiB. An embedded witness can corroborate the signed summary but cannot substitute for the external checkpoint.
 - Results describe the independent check performed now. A separately held final checkpoint may establish coverage that the original exporter lacked. The exporter's historical assessment remains in the signed summary.
 
-The simulator’s rehearsal history, screenshots, redacted excerpts, database dumps and arbitrary JSON files are outside this format.
+For a real audit, request a complete copy of the original Flight Recorder log or a supported signed evidence package. The verifier needs the full sequence of linked records to check integrity. Screenshots, redacted excerpts, database dumps, and unrelated JSON files cannot substitute for that evidence.
 
 ---
 
 ## Optional example of a fictional bank audit
 
-> **Practice only.** This six-step exercise uses synthetic invoices and demonstration keys from `examples/`. You can run it offline without customer data. Two checks deliberately fail so you can see how the verifier reports disputed evidence. Skip this section when installing the tool or reviewing your own records.
+> **Practice only.** This optional exercise uses fictional transactions. The `examples/` folder contains a signed export, an altered copy of the log, a demonstration public key, and checkpoints covering either all or part of the log. No customer records or private signing keys are included.
+>
+> Two checks deliberately return different warnings. The altered log produces **BROKEN**. The incomplete checkpoint produces **UNVERIFIABLE**. Both are expected results.
 
 In this fictional scenario, a bank's internal audit team is checking whether its accounts payable workflow recorded a payment attempt while an invoice was still awaiting review. Two copies of the log give different reasons for the decision. **Which copy can the auditor rely on, and what does it actually show?**
 
